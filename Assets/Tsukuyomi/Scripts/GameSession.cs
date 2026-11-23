@@ -121,6 +121,8 @@ namespace Tsukuyomi
             "stage|21:00||live:s1:chorus:1", "stage|21:00||live:s2:drop:1:c3", "stage|21:00||live:s3:chorus:2:auto",
             "bamboo|12:00||kassen", "bamboo|12:00||setsuna:0:1:fight", "bamboo|12:00||setsuna:2:2:ko:3",
             "bamboo|12:00||sengoku:0:view", "bamboo|12:00||sengokum:fight", "bamboo|12:00||sengokum:overview",
+            "bamboo|12:00||sengokum:stairs:1:0", "bamboo|12:00||sengokum:stairs2:1:0", "bamboo|12:00||kassen:3", "bamboo|12:00||moon:1:fight|1.5", "bamboo|12:00||moon:3:boss|1.5", "bamboo|12:00||moon:2:result",
+            "plaza|21:00||move:2|1.2", "plaza|21:00||move:4|0.7", "plaza|21:00||move:0|0.8",
             "stage|21:00||live:s1:chorus:1:audioreset", "stage|21:00||livestop",
             "shopping|20:00||intro:dress", // はじめての着がえ（板が残るので最後に）
         };
@@ -226,7 +228,7 @@ namespace Tsukuyomi
                 if (p.Length > 3 && p[3] == "wear") Hud.OpenWardrobe();
                 if (p.Length > 3 && p[3].StartsWith("exchange")) Hud.OpenExchange(p[3].StartsWith("exchange:") ? int.Parse(p[3].Substring(9)) : 0);   // exchange[:金額] で両替の板（金額があれば本当に両替）
                 // KASSEN：kassen で入口の板、setsuna:相手:強さ[:fight|combo|just|ko|result] で試合のその場面
-                if (p.Length > 3 && p[3] == "kassen") Kassen.OpenMenu();
+                if (p.Length > 3 && p[3].StartsWith("kassen")) { Kassen.OpenMenu(); if (p[3].StartsWith("kassen:")) Kassen.TestMode(int.Parse(p[3].Substring(7))); }
                 if (p.Length > 3 && p[3].StartsWith("sengokum:")) { var a = p[3].Split(':'); Kassen.BeginSengoku(true, a.Length > 2 ? int.Parse(a[2]) : 1, a.Length > 3 ? int.Parse(a[3]) : -1); Sengoku.TestMatch(a[1]); }
                 if (p.Length > 3 && p[3].StartsWith("sengoku:")) { var a = p[3].Split(':'); Kassen.BeginSengoku(); Sengoku.TestPose(a.Length > 1 ? int.Parse(a[1]) : 0, a.Length > 2 ? a[2] : "view"); }
                 if (p.Length > 3 && p[3].StartsWith("setsuna:")) { var a = p[3].Split(':'); Kassen.BeginMatch(int.Parse(a[1]), int.Parse(a[2]), a.Length > 4 ? int.Parse(a[4]) : 0); if (a.Length > 3) Setsuna.TestPose(a[3]); }
@@ -241,6 +243,8 @@ namespace Tsukuyomi
                 if (p.Length > 3 && p[3] == "night") YachiyoNpc.I?.MakeNight();
                 // jet：ハンマーのジェットを2秒噴いて、どれだけ上がったかを記録（--check のときだけ解放する。ふだんの記録は変えない）
                 if (p.Length > 3 && p[3] == "jet") StartCoroutine(JetTest());
+                if (p.Length > 3 && p[3].StartsWith("move:")) StartCoroutine(MoveTest(int.Parse(p[3].Substring(5))));
+                if (p.Length > 3 && p[3].StartsWith("moon:")) { var a = p[3].Split(':'); Kassen.BeginMoon(int.Parse(a[1])); Sengoku.TestMoon(a.Length > 2 ? a[2] : "fight"); }
                 // audioreset：音の出口が変わったときと同じように、音の仕組みを作りなおす（AudioRecover が鳴らしなおすかの確認）
                 if (p.Length > 3 && p[3] == "audioreset") StartCoroutine(AudioResetTest());
                 // livestop：ライブ中にメニューの「つづける → ライブをやめる → はい」
@@ -316,12 +320,23 @@ namespace Tsukuyomi
             Application.Quit();
         }
 
+        /// <summary>確認用（tour の move:武器）：その移動わざを Q で使ったときの様子。</summary>
+        IEnumerator MoveTest(int kind)
+        {
+            if (_data != null) { IslandMove.Unlock(_data, kind); _data.moveSel = kind; }
+            yield return new WaitForSeconds(0.4f);
+            float y0 = player.Position.y; var p0 = player.Position;
+            PlayerController.TestMoveT = kind == 2 ? 0.05f : 1.2f; PlayerController.TestMoveFirst = true;
+            yield return new WaitForSeconds(0.6f);
+            Debug.Log($"[Tour] move {kind} 上がった高さ {player.Position.y - y0:0.0}m 進んだ {Vector3.Distance(new Vector3(p0.x, 0, p0.z), new Vector3(player.Position.x, 0, player.Position.z)):0.0}m");
+        }
+
         IEnumerator JetTest()
         {
             if (Ts.Flag("--check") && _data != null) _data.hammerJet = true;
             yield return new WaitForSeconds(0.5f);
             float y0 = player.Position.y;
-            PlayerController.Fuel = 1f; PlayerController.TestJetT = 2f;
+            PlayerController.Fuel = 1f; if (_data != null) _data.moveSel = 1; PlayerController.TestMoveT = 2f; PlayerController.TestMoveFirst = true;
             yield return new WaitForSeconds(2.1f);
             Debug.Log($"[Tour] jet 解放={Kassen.JetUnlocked} 上がった高さ {player.Position.y - y0:0.0}m 燃料 {PlayerController.Fuel * 100:0}%");
         }

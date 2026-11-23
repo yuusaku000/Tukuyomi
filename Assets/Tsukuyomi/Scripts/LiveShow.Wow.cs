@@ -30,7 +30,8 @@ namespace Tsukuyomi
 
         readonly Dictionary<LiveSec, string> _plan = new Dictionary<LiveSec, string>();
         readonly Dictionary<string, float> _k = new Dictionary<string, float>();
-        readonly List<string> _fxBag = new List<string>();
+        /// <summary>まだ出していない盛り上げの演出（ライブをまたいで残す。全部出したら、また全部から）。</summary>
+        static readonly List<string> _fxBag = new List<string>();
         string _open = "gate";
         float _wowMax;
         Transform _wow;              // 演出の部品の親
@@ -59,7 +60,7 @@ namespace Tsukuyomi
         void WowBegin()
         {
             _open = ForceOpen ?? Openings[Random.Range(0, Openings.Length)];
-            _fxBag.Clear(); _k.Clear(); _plan.Clear(); _grandUsed.Clear();
+            _k.Clear(); _plan.Clear(); _grandUsed.Clear(); // _fxBag はライブをまたいで残す：何回か見れば、全部の演出が出る（2026-11-24）
             _starQ.Clear(); _constDone = false;
             _wowMax = 0; FloatHeight = 0; PerformerOffset = Vector3.zero; PerformerYaw = 0;
             if (_wow) _wow.gameObject.SetActive(true);

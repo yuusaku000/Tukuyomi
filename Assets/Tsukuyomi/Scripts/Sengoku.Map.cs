@@ -58,20 +58,36 @@ namespace Tsukuyomi
         Transform _rampRoot;
         Vector3 _rs = Vector3.one;
 
-        void Ramp(Vector3 from, Vector3 to, float w, Color c)
+        /// <summary>
+        /// 坂・階段（2026-11-24 作りなおし。ユーザーの指示：「階段に板が置かれているのはおかしい」「上まで伸びていない階段がある」「CPU が階段で引っかかる」）。
+        ///  ・見た目：高さ 1.2m 以上は、本物の段（踏み面の高さは坂の線の ±半段）。ひとつのメッシュにまとめて描く（軽く）
+        ///  ・当たり：見えない、なめらかな坂の板（だれも段の角に引っかからない）。下は見えない段々の箱で埋める（もぐりこまない）
+        ///  ・坂の板は下の端を少し地面へのばし、上の端は登りきった所の床へ少し重ねる（つなぎ目でつまずかない）
+        /// </summary>
+        void Ramp(Vector3 from, Vector3 to, float w, Color c, [System.Runtime.CompilerServices.CallerFilePath] string file = "", [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
         {
             var parent = _map;
             if (_rampRoot != null) { from = Vector3.Scale(from, _rs); to = Vector3.Scale(to, _rs); w *= _rs.x; parent = _rampRoot; }
             var d = to - from;
-            float len = d.magnitude;
-            var g = Block(PrimitiveType.Cube, parent, (from + to) * 0.5f - Vector3.up * 0.25f, new Vector3(w, 0.5f, len), c);
-            g.transform.rotation = Quaternion.LookRotation(d.normalized, Vector3.up);
-            // 高い坂は、下を段々の箱で埋める（下にもぐりこんで引っかからないように）
-            float rise = Mathf.Abs(to.y - from.y);
-            if (rise < 1.5f) return;
-            float low = Mathf.Min(from.y, to.y);
+            float rise = Mathf.Abs(d.y);
             var flat = new Vector3(d.x, 0, d.z);
-            var yaw = Quaternion.LookRotation(flat.normalized, Vector3.up).eulerAngles.y;
+            if (flat.sqrMagnitude < 0.01f) return;
+            var fdir = flat.normalized;
+            var yaw = Quaternion.LookRotation(fdir, Vector3.up).eulerAngles.y;
+            bool stairs = rise >= 1.2f;
+            // 下の端（低いほう）を 0.6m 地面へのばす。上の端は 0.25m 床へ重ねる（床の下にもぐるので見えない）
+            Vector3 lo = d.y >= 0 ? from : to, hi = d.y >= 0 ? to : from;
+            var up = (hi - lo).normalized;
+            var a = lo - up * 0.6f; var b = hi + up * 0.25f; b.y -= 0.02f;
+            var dd = b - a;
+            var g = Block(PrimitiveType.Cube, parent, (a + b) * 0.5f - Vector3.up * 0.25f, new Vector3(w, 0.5f, dd.magnitude), c);
+            g.transform.rotation = Quaternion.LookRotation(dd.normalized, Vector3.up);
+            g.name = stairs ? "階段の当たり（見えない坂）" : "坂";
+            if (stairs) g.GetComponent<Renderer>().enabled = false;
+            if (Ts.Flag("--check")) _ramps.Add((parent, from, to, System.IO.Path.GetFileNameWithoutExtension(file) + ":" + line));
+            if (rise < 1.5f && !stairs) return;
+            // 下を段々の箱で埋める（下にもぐりこんで引っかからないように。階段のときは見えない）
+            float low = Mathf.Min(from.y, to.y);
             const int n = 6;
             for (int k = 0; k < n; k++)
             {
@@ -79,8 +95,88 @@ namespace Tsukuyomi
                 float top = Mathf.Min(from.y + d.y * t0, from.y + d.y * t1) - 0.4f;
                 if (top - low < 0.3f) continue;
                 var mid = from + d * ((t0 + t1) * 0.5f);
-                Block(PrimitiveType.Cube, parent, new Vector3(mid.x, (low + top) * 0.5f, mid.z), new Vector3(w * 0.96f, top - low, flat.magnitude / n), c * 0.8f, true, new Vector3(0, yaw, 0));
+                var f = Block(PrimitiveType.Cube, parent, new Vector3(mid.x, (low + top) * 0.5f, mid.z), new Vector3(w * 0.96f, top - low, flat.magnitude / n), c * 0.8f, true, new Vector3(0, yaw, 0));
+                if (stairs) f.GetComponent<Renderer>().enabled = false;
             }
+            if (stairs) StairMesh(parent, from, to, w, c);
+        }
+
+        /// <summary>段の見た目（当たりなし）。段の数は1段 約 0.28m。両わきに少し濃い側桁。ひとつのメッシュにまとめる。</summary>
+        void StairMesh(Transform parent, Vector3 from, Vector3 to, float w, Color c)
+        {
+            var d = to - from; var flat = new Vector3(d.x, 0, d.z);
+            float rise = Mathf.Abs(d.y), low = Mathf.Min(from.y, to.y) - 0.4f;
+            int n = Mathf.Max(3, Mathf.RoundToInt(rise / 0.28f));
+            var rot = Quaternion.LookRotation(flat.normalized, Vector3.up);
+            var cube = _cubeMesh != null ? _cubeMesh : (_cubeMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx"));
+            var steps = new List<CombineInstance>(); var sides = new List<CombineInstance>();
+            float seg = flat.magnitude / n;
+            for (int i = 0; i < n; i++)
+            {
+                float t = (i + 0.5f) / n;
+                // 踏み面：その段のまん中で坂の線と同じ高さ（低いほうから数えて i 段目）
+                float top = from.y + d.y * t;
+                var mid = from + flat * t; mid.y = (low + top) * 0.5f;
+                steps.Add(new CombineInstance { mesh = cube, transform = Matrix4x4.TRS(mid, rot, new Vector3(w, top - low, seg + 0.005f)) });
+                // 側桁（段より少し高い、ふちの帯）
+                foreach (float sx in new[] { -1f, 1f })
+                {
+                    var sm = mid + rot * new Vector3(sx * (w * 0.5f + 0.09f), 0, 0); sm.y = (low + top + 0.22f) * 0.5f;
+                    sides.Add(new CombineInstance { mesh = cube, transform = Matrix4x4.TRS(sm, rot, new Vector3(0.18f, top + 0.22f - low, seg + 0.005f)) });
+                }
+            }
+            MeshPart(parent, "階段", steps, c);
+            MeshPart(parent, "階段の側桁", sides, c * 0.7f);
+        }
+
+        static Mesh _cubeMesh;
+
+        void MeshPart(Transform parent, string name, List<CombineInstance> parts, Color c)
+        {
+            var mesh = new Mesh { name = name };
+            mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.CombineMeshes(parts.ToArray(), true, true);
+            mesh.RecalculateBounds();
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>(); r.sharedMaterial = Mat(new Color(c.r, c.g, c.b, 1f));
+        }
+
+        /// <summary>確認用（--check）：作った坂・階段の両端が、その先の床とつながっているかを調べてログに出す。</summary>
+        readonly List<(Transform parent, Vector3 from, Vector3 to, string at)> _ramps = new List<(Transform, Vector3, Vector3, string)>();
+
+        void CheckRamps(string where)
+        {
+            if (!Ts.Flag("--check") || _ramps.Count == 0) return;
+            Physics.SyncTransforms();
+            int bad = 0;
+            var ends = new List<Vector3>();
+            foreach (var (parent, lf, lt, _) in _ramps) if (parent != null) { ends.Add(parent.TransformPoint(lf)); ends.Add(parent.TransformPoint(lt)); }
+            foreach (var (parent, lf, lt, at) in _ramps)
+            {
+                if (parent == null) continue;
+                Vector3 from = parent.TransformPoint(lf), to = parent.TransformPoint(lt);
+                var flat = new Vector3(to.x - from.x, 0, to.z - from.z).normalized;
+                // 両端の 0.6m 先の床の高さ（その端の高さ ±0.5m に床があればよい）
+                foreach (var (end, dir) in new[] { (to, flat), (from, -flat) })
+                {
+                    // ほかの坂とつながっている端（吊り橋など）は見ない
+                    int near = 0; foreach (var e in ends) if (Vector3.Distance(e, end) < 0.4f) near++;
+                    if (near > 1) continue;
+                    var q = end + dir * 0.6f;
+                    float floorY = Physics.Raycast(q + Vector3.up * 1.5f, Vector3.down, out var h, 8f, ~0, QueryTriggerInteraction.Ignore) ? h.point.y : -99f;
+                    // 頭の上がふさがっていないか（登った先に壁や屋根）
+                    bool blocked = Physics.Raycast(end + Vector3.up * 0.3f, dir, 1.0f, ~0, QueryTriggerInteraction.Ignore) && floorY > end.y + 0.5f;
+                    if (Mathf.Abs(floorY - end.y) > 0.5f || blocked)
+                    {
+                        bad++;
+                        Debug.Log($"[SENGOKU] 階段の確認 {where}：つながっていない端 {end:F1}（その先の床 {floorY:0.0}m{(blocked ? "・壁" : "")}） 坂 {from:F1}→{to:F1}（{at}）");
+                    }
+                }
+            }
+            Debug.Log($"[SENGOKU] 階段の確認 {where}：{_ramps.Count} 本のうち、つながっていない端 {bad}");
+            _ramps.Clear();
         }
 
         void BuildMap()

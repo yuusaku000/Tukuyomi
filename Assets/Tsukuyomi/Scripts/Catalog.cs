@@ -43,6 +43,8 @@ namespace Tsukuyomi
     {
         public const string StartClothes = "shiraume";
         public const string KitsuneKigurumi = "kitsune_kigurumi";
+        /// <summary>VS 月の使者のごほうび（「つよい」・「月の怒り」に初めて勝つと）。</summary>
+        public const string MoonEnvoy = "moon_envoy", HagoromoRobe = "ten_no_hagoromo";
 
         static Color C(float r, float g, float b) => new Color(r, g, b);
 
@@ -245,7 +247,14 @@ namespace Tsukuyomi
                 desc = "SETSUNA の『つよい』に勝った証。耳つきフードとしっぽの、全身の狐の着ぐるみ。",
                 robe = C(0.87f, 0.6f, 0.44f), robe2 = C(0.98f, 0.92f, 0.82f), sleeve = C(0.87f, 0.6f, 0.44f), cuff = C(0.38f, 0.24f, 0.17f),
                 sash = C(0.87f, 0.6f, 0.44f), accent = C(0.98f, 0.92f, 0.82f) },
+            // VS 月の使者のごほうび（お店では売らない）
+            Prize(Juni(MoonEnvoy, "月の使者の装束", 0, "VS 月の使者の『つよい』に勝った証。月の使者が着る、白銀と薄青を重ねた装束。",
+                C(0.92f, 0.93f, 0.97f), C(0.78f, 0.82f, 0.95f), new[] { C(0.7f, 0.78f, 0.95f), C(0.85f, 0.88f, 0.98f), C(0.6f, 0.65f, 0.85f), C(1f, 0.86f, 0.5f) }, true)),
+            Prize(Juni(HagoromoRobe, "天の羽衣", 0, "VS 月の使者の『月の怒り』に勝った証。月の光を織りこんだ、淡く光る天の羽衣。",
+                C(1f, 0.97f, 0.93f), C(1f, 0.82f, 0.45f), new[] { C(1f, 0.85f, 0.92f), C(0.85f, 0.95f, 1f), C(1f, 0.92f, 0.7f), C(1f, 0.75f, 0.85f) }, true)),
         };
+
+        static Item Prize(Item it) { it.shop = "kassen"; return it; }
 
         public static Item Get(string id) => All.Find(i => i.id == id);
 

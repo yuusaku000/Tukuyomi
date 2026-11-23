@@ -23,12 +23,12 @@ namespace Tsukuyomi
         public static readonly string[] Levels = { "やさしい", "ふつう", "つよい" };
         public static readonly int[] Rewards = { 100, 300, 800 };
         public static readonly int[] SengokuRewards = { 250, 500, 900 };
+        public static readonly int[] MoonRewards = { 400, 900, 2500, 6000 };
 
         Board _menu;
         bool _menuOpen;
-        int _opp, _level = 1, _stageSel, _mode, _sgSel; // _mode：0 SETSUNA・1 SENGOKU // _stageSel：0 おまかせ・1〜 舞台
-        Text _oppName, _oppDesc, _levelText, _record, _stageText;
-        readonly Image[] _levelRing = new Image[3];
+        int _level = 1, _mode; // _mode：0 SETSUNA・1 SENGOKU 3対3・2 練習場・3 VS 月の使者
+        Text _levelText, _record;
         Board _sign;
         bool _wasNear = true; // 起動したとき門の前にいても、いきなり開かないように
         Transform _gate;
@@ -147,6 +147,9 @@ namespace Tsukuyomi
         }
 
         // ───────── 入口の板 ─────────
+        // 2026-11-24 作りなおし（ユーザーの指示：「選択画面がゴミ」「相手を選ぶのはいらない」）。
+        // 左にモードの札を4つ（SETSUNA・SENGOKU・練習場・VS 月の使者）、右に えらんだモードの説明・強さ・ごほうび・出陣。
+        // 相手と舞台は毎回おまかせ。操作：↑↓ モード・←→ 強さ・決定 出陣・もどる 閉じる。
 
         public static void OpenMenu()
         {
@@ -156,11 +159,25 @@ namespace Tsukuyomi
             I._menu.Alpha = 1;
         }
 
+        /// <summary>確認用（tour の kassen:モード）：入口の板でそのモードをえらんだ所。</summary>
+        public static void TestMode(int mode) { if (I != null) { I._mode = Mathf.Clamp(mode, 0, Modes.Length - 1); I._level = 2; } }
+
         void CloseMenu()
         {
             _menuOpen = false;
             if (_menu != null) _menu.Alpha = 0;
         }
+
+        static readonly (string en, string jp, string tag, string desc)[] Modes =
+        {
+            ("SETSUNA", "刹那", "1対1", "一人称の格闘。相手はおまかせ。\nコンボをつなげて、先に2本とれば勝ち。"),
+            ("SENGOKU", "戦国", "3対3", "味方2人と、6つの武器で陣取り合戦。\n櫓をとって、相手の天守閣を落とす。"),
+            ("PRACTICE", "練習場", "ひとり", "わら人形を相手に、6つの武器と\n移動わざを自由にためす。"),
+            ("VS MOON", "月の使者", "ひとり", "体は超強化。月から押しよせる使者を\nすべて退ける。地面の赤い印をよけて戦う。"),
+        };
+
+        int LevelCount => _mode == 3 ? 4 : 3;
+        string LevelName(int i) => _mode == 3 ? Sengoku.MoonLevels[i] : Levels[i];
 
         void BuildMenu()
         {
@@ -171,103 +188,112 @@ namespace Tsukuyomi
             _menu.Apply();
             var r = _menu.root;
             Board.Frame(r, new Rect(0, 0, w, h));
-            Board.Display(r, new Rect(70, 34, 600, 110), "KASSEN", 100, Board.Teal, TextAnchor.MiddleLeft);
-            Board.Label(r, new Rect(76, 138, 600, 30), "ツクヨミの合戦　―　勝てばふじゅ〜", 22, new Color(1, 1, 1, 0.8f));
-            Board.Panel(r, new Rect(76, 176, 260, 2), Board.Vermilion);
+            Board.Display(r, new Rect(60, 26, 500, 90), "KASSEN", 84, Board.Teal, TextAnchor.MiddleLeft);
+            Board.Label(r, new Rect(66, 110, 500, 28), "ツクヨミの合戦　―　モードをえらんで出陣", 20, new Color(1, 1, 1, 0.8f));
 
-            // モード
-            _modeBar[0] = ModeCard(r, new Rect(70, 206, 330, 170), "SETSUNA", "刹那", "1対1 の格闘。一人称で、\nコンボをつなげて勝つ。", 0);
-            _modeBar[1] = ModeCard(r, new Rect(70, 396, 330, 170), "SENGOKU", "戦国", "3対3 の陣取り。いまは\n6つの武器の練習場。", 1);
+            // 左：モードの札
+            for (int i = 0; i < Modes.Length; i++)
+                _modeBar[i] = ModeCard(r, new Rect(60, 150 + i * 118, 420, 106), i);
 
-            // 相手
-            float cx = 760;
-            Board.Ring(r, new Vector2(cx, 300), 150, new Color(1, 1, 1, 0.5f));
-            Board.Ring(r, new Vector2(cx, 300), 118, new Color(Board.Teal.r, Board.Teal.g, Board.Teal.b, 0.5f), false);
-            _oppName = Board.Display(r, new Rect(cx - 150, 240, 300, 80), "", 64, Color.white);
-            _oppDesc = Board.Label(r, new Rect(cx - 140, 318, 280, 60), "", 20, new Color(1, 1, 1, 0.85f), TextAnchor.UpperCenter);
-            Board.Label(r, new Rect(cx - 200, 120, 400, 30), "相手をえらぶ", 20, Board.Gold, TextAnchor.MiddleCenter);
-            Board.ButtonNode(r, new Rect(cx - 280, 270, 70, 60), "◀", 28, () => { _opp = (_opp + SetsunaStyles.Cpu.Length - 1) % SetsunaStyles.Cpu.Length; });
-            Board.ButtonNode(r, new Rect(cx + 210, 270, 70, 60), "▶", 28, () => { _opp = (_opp + 1) % SetsunaStyles.Cpu.Length; });
-            Board.Label(r, new Rect(cx - 290, 334, 90, 24), "PREV", 16, new Color(1, 1, 1, 0.7f), TextAnchor.MiddleCenter, true);
-            Board.Label(r, new Rect(cx + 200, 334, 90, 24), "NEXT", 16, new Color(1, 1, 1, 0.7f), TextAnchor.MiddleCenter, true);
-
-            // 強さ（丸いボタン）
-            Board.Label(r, new Rect(cx - 300, 470, 600, 30), "強さ", 20, Board.Gold, TextAnchor.MiddleCenter);
-            for (int i = 0; i < 3; i++)
+            // 右：えらんだモード
+            float x0 = 520, pw = w - x0 - 60;
+            Board.Panel(r, new Rect(x0, 150, pw, 460), new Color(0.03f, 0.08f, 0.14f, 0.75f));
+            _modeTitle = Board.Display(r, new Rect(x0 + 30, 160, pw - 140, 80), "", 60, Board.Teal, TextAnchor.MiddleLeft);
+            _modeTag = Board.NameTag(r, new Rect(x0 + pw - 86, 168, 54, 200), "", Board.Vermilion, true, 30);
+            _modeDesc = Board.Label(r, new Rect(x0 + 34, 244, pw - 150, 90), "", 22, Color.white, TextAnchor.UpperLeft);
+            _levelHead = Board.Label(r, new Rect(x0 + 34, 346, 200, 28), "強さ", 20, Board.Gold);
+            for (int i = 0; i < 4; i++)
             {
                 int k = i;
-                var b = Board.RoundButton(r, new Vector2(cx - 150 + i * 150, 545), 52, Levels[i], 22, () => _level = k);
-                _levelRing[i] = b.GetComponent<Image>();
+                _levelBtn[i] = Board.ButtonNode(r, new Rect(x0 + 34 + i * 150, 380, 138, 58), "", 22, () => { if (k < LevelCount) _level = k; });
+                _levelImg[i] = _levelBtn[i].GetComponent<Image>();
             }
-            _levelText = Board.Label(r, new Rect(cx - 300, 602, 600, 28), "", 20, Color.white, TextAnchor.MiddleCenter);
-
-            // 名札・記録・出陣
-            Board.NameTag(r, new Rect(w - 120, 70, 54, 250), "合戦場", Board.Vermilion, true, 34);
-            // 舞台
-            Board.Label(r, new Rect(930, 340, 290, 28), "舞台", 20, Board.Gold, TextAnchor.MiddleCenter);
-            _stageText = Board.Label(r, new Rect(980, 372, 190, 50), "", 24, Color.white, TextAnchor.MiddleCenter);
-            Board.ButtonNode(r, new Rect(926, 372, 50, 50), "◀", 22, () => { if (_mode == 1) _sgSel = 1 - _sgSel; else _stageSel = (_stageSel + Setsuna.StageNames.Length) % (Setsuna.StageNames.Length + 1); });
-            Board.ButtonNode(r, new Rect(1174, 372, 50, 50), "▶", 22, () => { if (_mode == 1) _sgSel = 1 - _sgSel; else _stageSel = (_stageSel + 1) % (Setsuna.StageNames.Length + 1); });
-            _record = Board.Label(r, new Rect(70, 586, 400, 80), "", 18, new Color(1, 1, 1, 0.8f), TextAnchor.UpperLeft);
-            _goBtn = Board.ButtonNode(r, new Rect(w - 300, h - 150, 220, 64), "出陣", 32, StartSetsuna);
-            _closeBtn = Board.ButtonNode(r, new Rect(w - 300, h - 76, 220, 44), "閉じる", 20, CloseMenu);
-            _stageKey = Board.Label(r, new Rect(930, 424, 290, 22), "", 15, new Color(1, 1, 1, 0.6f), TextAnchor.MiddleCenter);
-            _keys = Board.Label(r, new Rect(70, h - 34, w - 400, 26), "", 16, new Color(1, 1, 1, 0.7f), TextAnchor.MiddleLeft);
+            _levelText = Board.Label(r, new Rect(x0 + 34, 450, pw - 70, 60), "", 20, Color.white, TextAnchor.UpperLeft);
+            _record = Board.Label(r, new Rect(x0 + 34, 520, pw - 70, 80), "", 18, new Color(1, 1, 1, 0.75f), TextAnchor.UpperLeft);
+            _goBtn = Board.ButtonNode(r, new Rect(w - 300, h - 82, 240, 60), "出陣", 30, StartSetsuna);
+            _closeBtn = Board.ButtonNode(r, new Rect(w - 560, h - 76, 220, 48), "閉じる", 20, CloseMenu);
+            _keys = Board.Label(r, new Rect(60, h - 66, 640, 30), "", 16, new Color(1, 1, 1, 0.7f), TextAnchor.MiddleLeft);
         }
 
-        readonly Image[] _modeBar = new Image[2];
+        readonly Image[] _modeBar = new Image[4];
+        readonly Image[] _modeBg = new Image[4];
+        readonly UnityEngine.UI.Button[] _levelBtn = new UnityEngine.UI.Button[4];
+        readonly Image[] _levelImg = new Image[4];
+        Text _modeTitle, _modeTag, _modeDesc, _levelHead;
         UnityEngine.UI.Button _goBtn, _closeBtn;
-        Text _keys, _stageKey;
+        Text _keys;
         readonly Pad.Edge _navX = new Pad.Edge(), _navY = new Pad.Edge(), _navR = new Pad.Edge();
 
         /// <summary>入口の板を、コントローラー・キーボードのボタンで操作する（板のボタンと同じことができる）。</summary>
         void MenuKeys()
         {
             var mv = Act.Move.ReadValue<Vector2>();
-            if (_navY.Tick(mv.y) != 0) { _mode = 1 - _mode; Sfx.Click(); }
-            int x = _navX.Tick(mv.x);
-            if (x != 0)
-            {
-                if (_mode == 1) _sgSel = 1 - _sgSel;
-                else _opp = (_opp + x + SetsunaStyles.Cpu.Length) % SetsunaStyles.Cpu.Length;
-                Sfx.Click();
-            }
-            int rx = _navR.Tick(Pad.RightX);
-            if (rx != 0) { _level = Mathf.Clamp(_level + rx, 0, 2); Sfx.Click(); }
-            for (int i = 0; i < 3; i++) if (Act.Number(i)) _level = i;
-            if (Pad.Alt && _mode == 0) { _stageSel = (_stageSel + 1) % (Setsuna.StageNames.Length + 1); Sfx.Click(); }
+            int y = _navY.Tick(mv.y);
+            if (y != 0) { _mode = (_mode - y + Modes.Length) % Modes.Length; Sfx.Click(); }
+            int x = _navX.Tick(mv.x) + _navR.Tick(Pad.RightX);
+            if (x != 0) { _level = Mathf.Clamp(_level + x, 0, LevelCount - 1); Sfx.Click(); }
+            for (int i = 0; i < LevelCount; i++) if (Act.Number(i)) _level = i;
             Pad.SetLabel(_goBtn, Pad.Label("出陣", Pad.OkKey));
             Pad.SetLabel(_closeBtn, Pad.Label("閉じる", Pad.BackKey));
-            if (_stageKey != null) _stageKey.text = _mode == 0 ? $"{Pad.AltKey} でも切りかえ" : $"{Pad.PickKeys} ←→ でも切りかえ";
-            if (_keys != null) _keys.text = $"{Pad.PickKeys} ↑↓ モード　←→ {(_mode == 0 ? "相手" : "試合／練習場")}　{Pad.RightKeys} 強さ　{Pad.OkKey} 出陣　{Pad.BackKey} 閉じる";
+            if (_keys != null) _keys.text = $"{Pad.PickKeys} ↑↓ モード　←→ 強さ　{Pad.OkKey} 出陣　{Pad.BackKey} 閉じる";
             if (Pad.Ok) StartSetsuna();
         }
 
         /// <summary>モードの札（押すとそのモードをえらぶ）。左の帯を返す（えらんでいると青緑）。</summary>
-        Image ModeCard(RectTransform r, Rect rc, string en, string jp, string desc, int mode)
+        Image ModeCard(RectTransform r, Rect rc, int mode)
         {
+            var (en, jp, tag, _) = Modes[mode];
             var bg = Board.ButtonNode(r, rc, "", 10, () => _mode = mode);
-            bg.GetComponent<Image>().color = new Color(0.05f, 0.2f, 0.26f, 0.85f);
-            var bar = Board.Panel(r, new Rect(rc.x, rc.y, 7, rc.height), Board.Teal);
-            Board.Display(r, new Rect(rc.x + 22, rc.y + 10, 260, 60), en, 44, Board.Teal, TextAnchor.MiddleLeft);
-            Board.Label(r, new Rect(rc.x + 24, rc.y + 74, 290, 90), desc, 20, new Color(1, 1, 1, 0.9f), TextAnchor.UpperLeft);
-            var tag = new Rect(rc.xMax - 56, rc.y + 14, 40, 110);
-            Board.NameTag(r, tag, jp, Board.Teal, false, 26);
+            _modeBg[mode] = bg.GetComponent<Image>();
+            var bar = Board.Panel(r, new Rect(rc.x, rc.y, 8, rc.height), Board.Teal);
+            Board.Display(r, new Rect(rc.x + 24, rc.y + 8, 300, 56), en, 40, mode == 3 ? Board.Gold : Board.Teal, TextAnchor.MiddleLeft);
+            Board.Label(r, new Rect(rc.x + 26, rc.y + 64, 300, 30), $"{jp}　{tag}", 22, Color.white, TextAnchor.MiddleLeft);
             return bar;
         }
 
         void MenuTick()
         {
-            var st = SetsunaStyles.Cpu[_opp];
-            _oppName.text = _mode == 1 ? "西 対 東" : st.name;
-            for (int i = 0; i < 2; i++) _modeBar[i].color = i == _mode ? Board.Teal : new Color(1, 1, 1, 0.15f);
-            _stageText.text = _mode == 1 ? (_sgSel == 0 ? "3対3 の試合" : "練習場") : _stageSel == 0 ? "おまかせ" : Setsuna.StageNames[_stageSel - 1];
-            _oppDesc.text = _mode == 1 ? "味方：茜・楓\n敵：疾風・岩鉄・朧" : st.desc;
-            _levelText.text = _mode == 1 ? (_sgSel == 0 ? $"勝てば {SengokuRewards[_level]:N0} ふじゅ〜（相手と味方の強さ）" + (_level == 2 && !JetUnlocked ? "　＋　島で飛べる力" : "") : "練習場はごほうびなし") : $"勝てば {Rewards[_level]:N0} ふじゅ〜" + (_level == 2 && !HardCleared ? "　＋　初めて勝つと「狐のきぐるみ」" : "") + (_level == 2 && !JetUnlocked ? "・島で飛べる力" : "");
-            for (int i = 0; i < 3; i++)
-                _levelRing[i].color = i == _level ? new Color(0.5f, 0.12f, 0.1f, 0.95f) : new Color(0.04f, 0.1f, 0.18f, 0.85f);
+            _level = Mathf.Clamp(_level, 0, LevelCount - 1);
+            for (int i = 0; i < Modes.Length; i++)
+            {
+                bool on = i == _mode;
+                _modeBar[i].color = on ? (i == 3 ? Board.Gold : Board.Teal) : new Color(1, 1, 1, 0.12f);
+                _modeBg[i].color = on ? new Color(0.06f, 0.26f, 0.32f, 0.95f) : new Color(0.04f, 0.1f, 0.16f, 0.8f);
+            }
+            var (en, jp, tag, desc) = Modes[_mode];
+            _modeTitle.text = en; _modeTitle.color = _mode == 3 ? Board.Gold : Board.Teal;
+            _modeTag.text = Board.Vertical(jp);
+            _modeDesc.text = desc;
+            _levelHead.text = _mode == 2 ? "" : "強さ";
+            for (int i = 0; i < 4; i++)
+            {
+                bool show = i < LevelCount && _mode != 2;
+                _levelBtn[i].gameObject.SetActive(show);
+                if (!show) continue;
+                Pad.SetLabel(_levelBtn[i], LevelName(i));
+                _levelImg[i].color = i == _level ? (i == 3 ? new Color(0.55f, 0.35f, 0.05f, 0.95f) : new Color(0.5f, 0.12f, 0.1f, 0.95f)) : new Color(0.04f, 0.1f, 0.18f, 0.85f);
+            }
             var d = Data;
-            _record.text = d != null ? $"SETSUNA　{d.setsunaWins} 勝 {d.setsunaLosses} 敗\nいまのふじゅ〜　{Mathf.Max(0, Fuju.Last):N0}" : "";
+            switch (_mode)
+            {
+                case 0:
+                    _levelText.text = $"勝てば {Rewards[_level]:N0} ふじゅ〜" + (_level == 2 && !HardCleared ? "　＋　初めて勝つと「狐のきぐるみ」" : "") + (_level == 2 ? "\n「つよい」に勝つと、島でハンマーのジェットが使える" : "");
+                    _record.text = d != null ? $"SETSUNA　{d.setsunaWins} 勝 {d.setsunaLosses} 敗" : "";
+                    break;
+                case 1:
+                    _levelText.text = $"勝てば {SengokuRewards[_level]:N0} ふじゅ〜（相手と味方の強さ）" + (_level == 2 ? "\n「つよい」に勝つと、勝ったときに持っていた武器の移動わざが島で使える" : "");
+                    _record.text = d != null ? $"SENGOKU　{d.sengokuWins} 勝 {d.sengokuLosses} 敗　島の移動わざ：{MovesText(d)}" : "";
+                    break;
+                case 2:
+                    _levelText.text = "練習場はごほうびなし。1〜6・ホイールで武器を持ちかえられる";
+                    _record.text = "";
+                    break;
+                default:
+                    _levelText.text = $"勝てば {MoonRewards[_level]:N0} ふじゅ〜" + (_level == 2 ? "\n初めて勝つと「月の使者の装束」と称号「月の使者を退けし者」" : _level == 3 ? "\n初めて勝つと「天の羽衣」と称号「月の覇者」。本当に強い" : "");
+                    _record.text = d != null ? $"VS 月の使者　{d.moonWins} 勝 {d.moonLosses} 敗" + (d.moonBest >= 0 ? $"　最高 {Sengoku.MoonLevels[d.moonBest]}" : "") + (d.title != "" ? $"　称号「{d.title}」" : "") : "";
+                    break;
+            }
+            _record.text += $"{(_record.text != "" ? "\n" : "")}いまのふじゅ〜　{Mathf.Max(0, Fuju.Last):N0}";
         }
 
         static SaveData Data => GameSession.Instance != null ? GameSession.Instance.Data : null;
@@ -276,22 +302,48 @@ namespace Tsukuyomi
         /// <summary>島でハンマーのジェットが使えるか（KASSEN の「つよい」に勝った。前に SETSUNA の「つよい」に勝った人も）。</summary>
         public static bool JetUnlocked => Data != null && (Data.hammerJet || HardCleared);
 
-        const string JetMsg = "かぐやのハンマーの力を手に入れました！ 島で E（VR は A）を長押しすると、空を飛べます";
+        const string JetMsg = "かぐやのハンマーの力を手に入れました！ 島で Q（VR は右グリップ）を長押しすると、空を飛べます";
 
-        /// <summary>「つよい」に勝ったら、ハンマーのジェットを解放する。初めてなら説明を返す。</summary>
+        /// <summary>「つよい」に勝ったら、ハンマーのジェットを解放する（SETSUNA）。初めてなら説明を返す。</summary>
         static string UnlockJet(SaveData d, int level)
         {
             if (level != 2 || d.hammerJet) return "";
             bool first = !JetUnlocked;
             d.hammerJet = true;
+            IslandMove.Unlock(d, 1);
             return first ? "\n" + JetMsg : "";
+        }
+
+        /// <summary>SENGOKU の「つよい」に勝ったら、勝ったときに持っていた武器の移動わざを島で使えるようにする（2026-11-24）。</summary>
+        static string UnlockMove(SaveData d, int level, int weapon)
+        {
+            if (level != 2 || weapon < 0) return "";
+            bool had = d.moves.Contains(weapon) || (weapon == 1 && d.hammerJet);
+            if (weapon == 1) d.hammerJet = true;
+            IslandMove.Unlock(d, weapon);
+            if (had) return "";
+            d.moveSel = weapon; // 新しく手に入れたものを使う
+            return $"\n{Sengoku.Weapons[weapon].name}の移動わざ「{IslandMove.Names[weapon]}」を島で使えるようになりました！（Q／VR は右グリップ。設定の「島の移動わざ」で切りかえ）";
+        }
+
+        /// <summary>島で使える移動わざの一覧（入口の板の記録用）。</summary>
+        static string MovesText(SaveData d)
+        {
+            var list = new List<string>();
+            for (int i = 0; i < 6; i++) if (IslandMove.Has(d, i)) list.Add(Sengoku.Weapons[i].name);
+            return list.Count == 0 ? "まだなし" : string.Join("・", list);
         }
 
         void StartSetsuna()
         {
             CloseMenu();
-            if (_mode == 1) BeginSengoku(_sgSel == 0, _level);
-            else BeginMatch(_opp, _level, _stageSel - 1);
+            switch (_mode)
+            {
+                case 1: BeginSengoku(true, _level); break;
+                case 2: BeginSengoku(false, _level); break;
+                case 3: BeginMoon(_level); break;
+                default: BeginMatch(Random.Range(0, SetsunaStyles.Cpu.Length), _level, -1); break; // 相手と舞台はおまかせ
+            }
         }
 
         // ───────── 試合の場面へ（島は止めて隠す）─────────
@@ -320,16 +372,53 @@ namespace Tsukuyomi
         }
 
         /// <summary>SENGOKU の試合の結果を記録して、ふじゅ〜を渡す。</summary>
-        public static string RewardSengoku(bool win, int level)
+        public static string RewardSengoku(bool win, int level, int weapon = -1)
         {
             var d = Data;
             if (d == null) return "";
             if (!win) { d.sengokuLosses++; GameSession.Instance.SaveItems(); return "ふじゅ〜はもらえませんでした"; }
             d.sengokuWins++;
             int amt = SengokuRewards[Mathf.Clamp(level, 0, 2)];
-            string jet = UnlockJet(d, level);
+            string jet = UnlockMove(d, level, weapon);
             Fuju.Earn(amt);
             return $"＋{amt:N0} ふじゅ〜" + jet;
+        }
+
+        /// <summary>VS 月の使者をはじめる（level：0〜3）。</summary>
+        public static void BeginMoon(int level)
+        {
+            if (I == null || InMatch) return;
+            I.HideIsland();
+            InMatch = true;
+            Sengoku.Begin(I._scene, false, level, -1, true);
+        }
+
+        /// <summary>VS 月の使者の結果を記録して、ごほうびを渡す。上の2つの強さに初めて勝つと、服と称号。</summary>
+        public static string RewardMoon(bool win, int level)
+        {
+            var d = Data;
+            if (d == null) return "";
+            if (!win) { d.moonLosses++; GameSession.Instance.SaveItems(); return "ふじゅ〜はもらえませんでした"; }
+            d.moonWins++;
+            level = Mathf.Clamp(level, 0, 3);
+            int amt = MoonRewards[level];
+            string msg = $"＋{amt:N0} ふじゅ〜";
+            if (level > d.moonBest) d.moonBest = level;
+            if (level == 2 && !d.owned.Contains(Catalog.MoonEnvoy))
+            {
+                d.owned.Add(Catalog.MoonEnvoy);
+                msg += "\n「月の使者の装束」を手に入れました！（C の着がえで着られます）";
+            }
+            if (level == 3 && !d.owned.Contains(Catalog.HagoromoRobe))
+            {
+                d.owned.Add(Catalog.HagoromoRobe);
+                if (!d.owned.Contains(Catalog.MoonEnvoy)) d.owned.Add(Catalog.MoonEnvoy);
+                msg += "\n「天の羽衣」と「月の使者の装束」を手に入れました！（C の着がえで着られます）";
+            }
+            string title = level == 3 ? "月の覇者" : level == 2 ? "月の使者を退けし者" : "";
+            if (title != "" && d.title != "月の覇者" && d.title != title) { d.title = title; msg += $"\n称号「{title}」を手に入れました！"; }
+            Fuju.Earn(amt); // ここで保存もする
+            return msg;
         }
 
         void HideIsland()

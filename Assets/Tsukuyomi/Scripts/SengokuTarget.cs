@@ -52,11 +52,14 @@ namespace Tsukuyomi
 
         /// <summary>最後にダメージを受けた時刻（しばらく受けなければ回復する：Sengoku.Match）。</summary>
         public float lastHit = -99f;
+        /// <summary>受けるダメージの倍率（月の使者モードの敵は 2.2：自分の体が超強化されているため）。</summary>
+        public float takeMul = 1f;
 
         public float Hit(float dmg, Vector3 point, Vector3 dir, bool heavy = false, bool melee = false)
         {
             if (Down) return 0;
             if (meleeOnly && !melee) { Sengoku.I?.ShowText(point, "効かない", new Color(0.75f, 0.75f, 0.8f)); return 0; }
+            dmg *= takeMul;
             if (structure && heavy) dmg *= 2f;
             if (frontGuard > 0 && Vector3.Dot(dir.normalized, facing) < -0.3f) dmg *= 1f - frontGuard;
             hp = Mathf.Max(0, hp - dmg);

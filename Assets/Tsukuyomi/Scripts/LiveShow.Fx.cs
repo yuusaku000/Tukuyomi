@@ -570,10 +570,54 @@ namespace Tsukuyomi
 
         // ───────── 自分のペンライト ─────────
 
+        // VR（2026-11-24 ユーザーの指示）：ペンライトは右手のコントローラーに持たせて、自分で振る。
+        // 右グリップで色を変える。速く振ると光の尾がのびる。人形の腕は動かさない
+        Transform _vrPen; TrailRenderer _vrPenTrail; Vector3 _vrPenLast;
+
+        void VrPenTick(bool on)
+        {
+            var hand = Vr.RightHand;
+            if (hand == null) on = false;
+            if (on && _vrPen == null)
+            {
+                _vrPen = new GameObject("自分のペンライト（VR）").transform;
+                var mesh = new Mesh { name = "vr_pen" };
+                _v.Clear(); _c.Clear(); _uv.Clear(); _t.Clear(); _n.Clear();
+                Beam(Vector3.zero, Vector3.up, 0.34f, Color.white, 0.045f);
+                mesh.SetVertices(_v); mesh.SetColors(_c); mesh.SetUVs(0, _uv); mesh.SetNormals(_n); mesh.SetTriangles(_t, 0);
+                var glow = new GameObject("光"); glow.transform.SetParent(_vrPen, false); glow.transform.localPosition = new Vector3(0, 0.06f, 0);
+                glow.AddComponent<MeshFilter>().sharedMesh = mesh;
+                glow.AddComponent<MeshRenderer>().sharedMaterial = penMat;
+                // 持ち手（黒い筒）
+                var grip = GameObject.CreatePrimitive(PrimitiveType.Cylinder); Destroy(grip.GetComponent<Collider>());
+                grip.transform.SetParent(_vrPen, false); grip.transform.localPosition = new Vector3(0, -0.02f, 0); grip.transform.localScale = new Vector3(0.032f, 0.06f, 0.032f);
+                var gr = grip.GetComponent<Renderer>(); gr.sharedMaterial = new Material(Shader.Find("Universal Render Pipeline/Unlit")); gr.sharedMaterial.color = new Color(0.08f, 0.08f, 0.1f);
+                var tip = new GameObject("尾"); tip.transform.SetParent(_vrPen, false); tip.transform.localPosition = new Vector3(0, 0.38f, 0);
+                _vrPenTrail = tip.AddComponent<TrailRenderer>();
+                _vrPenTrail.time = 0.18f; _vrPenTrail.startWidth = 0.05f; _vrPenTrail.endWidth = 0f; _vrPenTrail.minVertexDistance = 0.02f;
+                _vrPenTrail.sharedMaterial = penMat; _vrPenTrail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            if (_vrPen == null) return;
+            if (_vrPen.gameObject.activeSelf != on) _vrPen.gameObject.SetActive(on);
+            if (!on) return;
+            if (_vrPen.parent != hand) { _vrPen.SetParent(hand, false); _vrPen.localPosition = new Vector3(0, -0.01f, 0.02f); _vrPen.localRotation = Quaternion.Euler(70f, 0, 0); } // 握った手から前上へのびる
+            if (Act.Heavy.Down && !Hud.Blocked) { SetPen((PenColor + 1) % PenColors.Length); Vr.Buzz(true, 0.4f, 0.05f); Hud.Toast($"ペンライトを「{PenNames[PenColor]}」にしました"); }
+            var col = PenColors[PenColor] * 1.25f;
+            _mpb.SetColor(IdColor, col);
+            foreach (var r in _vrPen.GetComponentsInChildren<MeshRenderer>()) if (r.sharedMaterial == penMat) r.SetPropertyBlock(_mpb);
+            // 速く振るほど、尾を長く・明るく
+            var tipPos = _vrPenTrail.transform.position;
+            float speed = (tipPos - _vrPenLast).magnitude / Mathf.Max(Time.deltaTime, 0.001f);
+            _vrPenLast = tipPos;
+            _vrPenTrail.time = Mathf.Lerp(0.08f, 0.35f, Mathf.Clamp01(speed / 6f));
+            _vrPenTrail.startColor = new Color(col.r, col.g, col.b, 0.9f); _vrPenTrail.endColor = new Color(col.r, col.g, col.b, 0f);
+        }
+
         void PenTick(bool inVenue)
         {
             var doll = _player != null ? _player.doll : null;
-            bool on = Running && inVenue && doll != null && doll.armR != null && !PlayerController.Busy && !PlayerController.Fly;
+            VrPenTick(Vr.On && Running && inVenue && !PlayerController.Busy && !PlayerController.Fly);
+            bool on = Running && inVenue && doll != null && doll.armR != null && !PlayerController.Busy && !PlayerController.Fly && !Vr.On;
             if (doll == null || doll.armR == null) return;
             if (on && _myPen == null)
             {

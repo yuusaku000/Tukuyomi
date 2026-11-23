@@ -56,7 +56,7 @@ namespace Tsukuyomi
         }
 
         /// <summary>ハンマーのジェットの燃料（表示用の文字）。</summary>
-        static string FuelText => $"ジェット　{new string('■', Mathf.CeilToInt(PlayerController.Fuel * 10))}{new string('□', 10 - Mathf.CeilToInt(PlayerController.Fuel * 10))}　{PlayerController.Fuel * 100:0}%";
+        static string FuelText => $"{PlayerController.MoveGaugeText}　{new string('■', Mathf.CeilToInt(PlayerController.MoveGauge * 10))}{new string('□', 10 - Mathf.CeilToInt(PlayerController.MoveGauge * 10))}";
 
         /// <summary>いま出す案内（Hud.Fish の DrawActivity・Hud.Shop の DrawShopSigns と同じ順番）。</summary>
         string PromptNow()
@@ -80,7 +80,7 @@ namespace Tsukuyomi
         {
             string s = show ? PromptNow() : null;
             string sub = show && SkyShip.I != null && SkyShip.I.RiderAboard && !string.IsNullOrEmpty(SkyShip.I.Status) ? "遊覧船 ▸ " + SkyShip.I.Status : null;
-            if (show && PlayerController.ShowFuel) sub = FuelText;
+            if (show && PlayerController.ShowMoveGauge) sub = FuelText;
             if (s == null && sub == null) { if (_vhPrompt != null) _vhPrompt.Alpha = 0; return; }
             if (_vhPrompt == null)
             {

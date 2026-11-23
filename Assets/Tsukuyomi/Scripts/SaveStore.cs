@@ -44,6 +44,13 @@ namespace Tsukuyomi
         public int sengokuWins, sengokuLosses;
         // KASSEN の「つよい」に勝つと、島でもかぐやのハンマーのジェットで飛べる（E 長押し）
         public bool hammerJet;
+        // 島で使える武器の移動わざ（2026-11-24）。SENGOKU の「つよい」に、その武器を持って勝つと解放（0 二刀流〜5 団扇）。
+        // moveSel：島で使う移動わざ（-1 なし）。設定の「島の移動わざ」で選ぶ。hammerJet が立っている人はハンマーを解放ずみとみなす
+        public List<int> moves = new List<int>();
+        public int moveSel = -2; // -2 ＝まだ選んでいない（解放したものを自動で選ぶ）
+        // VS 月の使者：勝った強さの最高（-1 まだ）・勝ち負け・称号（上の2つの強さに勝つと）
+        public int moonBest = -1, moonWins, moonLosses;
+        public string title = "";
         // 初めてのログインの演出（ヤチヨの案内と無料の着がえ）。introStarted は途中で終わったときにやりなおすため
         public bool introStarted, introDone;
         // 初めてのログインの夜：この現実の時刻（"yyyy-MM-dd HH:mm"、次の日の出）まで夜のまま。空ならふつう

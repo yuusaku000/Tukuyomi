@@ -427,7 +427,7 @@ namespace Tsukuyomi
 
         void Center(string text, Color c, float sec, string sub)
         {
-            if (_mCenter == null) return;
+            if (_mCenter == null) { if (_moon) MoonCenter(text, c, sec, sub); return; }
             _mCenter.font = Ascii(text) ? Board.DisplayFont : Ts.Font;
             _mCenter.text = text; _mCenter.color = c; _mSub.text = sub; _centerT = sec;
             foreach (var o in _mCenter.GetComponents<Outline>()) o.effectColor = new Color(c.r, c.g, c.b, o.effectColor.a);
@@ -521,7 +521,7 @@ namespace Tsukuyomi
         void ShowMatchResult(bool win)
         {
             _phase = MPhase.Result;
-            string got = Ts.ShotMode ? (win ? $"＋{Kassen.SengokuRewards[_level]:N0} ふじゅ〜" : "") : Kassen.RewardSengoku(win, _level);
+            string got = Ts.ShotMode ? (win ? $"＋{Kassen.SengokuRewards[_level]:N0} ふじゅ〜" : "") : Kassen.RewardSengoku(win, _level, _w); // 勝ったときに持っていた武器の移動わざを島で使えるように
             ResultBoard(win, got);
         }
 
@@ -592,6 +592,22 @@ namespace Tsukuyomi
                 case "overview":
                     s._phase = MPhase.Fight; s._centerT = 0;
                     s._camOverride = true; s._camPos = Sx(new Vector3(-6, 78, -82)) + Vector3.up * 60f; s._camLook = Sx(new Vector3(0, -6, 10));
+                    break;
+                case "stairs":
+                case "stairs2":
+                    {
+                        // 確認用：階段の近くから（stairs ＝城の壁へ上がる階段、stairs2 ＝天守閣の石垣の階段）
+                        s._phase = MPhase.Fight; s._centerT = 0;
+                        var list = new List<MeshFilter>();
+                        foreach (var m in s.GetComponentsInChildren<MeshFilter>()) if (m.name == "階段") list.Add(m);
+                        list.Sort((a, b) => a.GetComponent<Renderer>().bounds.center.x.CompareTo(b.GetComponent<Renderer>().bounds.center.x));
+                        if (list.Count > 0)
+                        {
+                            var bnd = list[Mathf.Min(pose == "stairs" ? 1 : 3, list.Count - 1)].GetComponent<Renderer>().bounds;
+                            s._camOverride = true; s._camPos = bnd.center + new Vector3(9, 6, bnd.center.z > 0 ? -9 : 9); s._camLook = bnd.center;
+                            if (s._viewRoot) s._viewRoot.gameObject.SetActive(false);
+                        }
+                    }
                     break;
                 case "town": s._phase = MPhase.Fight; s._centerT = 0; s.Teleport(s.GroundAt(Sx(new Vector3(-30, 0.3f, 2)))); s._yaw = 90; s._pitch = 2; break;
                 case "valley": s._phase = MPhase.Fight; s._centerT = 0; s.Teleport(s.GroundAt(Sx(new Vector3(-14, 0.3f, 18)))); s._yaw = 90; s._pitch = 8; break;

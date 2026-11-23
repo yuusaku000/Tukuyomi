@@ -273,6 +273,7 @@ namespace Tsukuyomi
                     AddRow("初期設定にもどす", "画面と表示の設定を最初の値にもどします", null, null, () => { Quality.Apply(1); CompassOn = true; CrosshairOn = true; Crowd.BubblesOn = true; Sfx.Click(); });
                     break;
                 case "操作":
+                    AddRow("島の移動わざ", "Q（VR は右グリップ）で使う武器の移動わざ。KASSEN の SENGOKU「つよい」に、その武器で勝つと増えます", () => IslandMove.CurrentName, d => IslandMove.Cycle(d), () => IslandMove.Cycle(1));
                     AddRow("見回す速さ", "マウスと右スティックで見回す速さ", () => $"× {Act.LookSpeed:0.0}", d => Act.LookSpeed = Mathf.Round((Act.LookSpeed + d * 0.1f) * 10f) / 10f, null);
                     Toggle("上下を逆にする", "マウスを上に動かすと下を向く", () => Act.InvertY, v => Act.InvertY = v);
                     AddRow("VR：回る速さ", "右スティックで回るとき（一気に＝1回の角度、少しずつ＝速さ）", () => Vr.TurnText, d => Vr.TurnLevel = Mathf.Clamp(Vr.TurnLevel + d, 0, 3), () => Vr.TurnLevel = (Vr.TurnLevel + 1) % 4);

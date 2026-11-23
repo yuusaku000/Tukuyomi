@@ -56,6 +56,8 @@ namespace Tsukuyomi
         /// <summary>必殺技（E）。前後のキーと組み合わせて出す。</summary>
         // Q・マウスのホイールボタン・サイドボタンでも出せる（ノート PC のキーボードは Shift＋W＋E を同時に読めないことがあるため）
         public static readonly Button Special = new("Special", "<Keyboard>/e", "<Keyboard>/q", "<Mouse>/middleButton", "<Mouse>/forwardButton", "<Mouse>/backButton", "<Gamepad>/rightShoulder");
+        /// <summary>島の移動わざ（Q・ゲームパッド RB。VR は右グリップ）。2026-11-24。</summary>
+        public static readonly Button Skill = new("Skill", "<Keyboard>/q", "<Gamepad>/rightShoulder");
         /// <summary>投げ（F）。</summary>
         public static readonly Button Throw = new("Throw", "<Keyboard>/f", "<Gamepad>/leftShoulder");
         /// <summary>超必殺（R）。</summary>
@@ -166,6 +168,7 @@ namespace Tsukuyomi
             // Interact（調べる）・Jump・Special（移動わざ・必殺）の A・B は ApplyXrLayout で（設定で入れかえられる）
             Light.Bind("<XRController>{RightHand}/{TriggerButton}");
             Heavy.Bind("<XRController>{RightHand}/{GripButton}");
+            Skill.Bind("<XRController>{RightHand}/{GripButton}"); // 島の移動わざ（KASSEN の右グリップは Heavy）
 
             Throw.Bind("<XRController>{LeftHand}/{TriggerButton}");
             Info.Bind("<XRController>{LeftHand}/{PrimaryButton}");

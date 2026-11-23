@@ -163,6 +163,7 @@ namespace Tsukuyomi
             moon.type = LightType.Directional; moon.intensity = 1.15f; moon.color = new Color(0.78f, 0.86f, 1f); moon.shadows = LightShadows.None;
             _map.localScale = _rs;
             Physics.SyncTransforms();
+            CheckRamps("森");
         }
 
         /// <summary>占拠の光る輪だけ（南の台地用）。</summary>

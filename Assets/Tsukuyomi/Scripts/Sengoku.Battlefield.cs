@@ -54,6 +54,9 @@ namespace Tsukuyomi
             Block(PrimitiveType.Cube, _map, new Vector3(0, -9.9f, 0), new Vector3(3, 0.05f, 68), Water, false);
             Ramp(new Vector3(-7.4f, -10, -22), new Vector3(-7.4f, 0.05f, 10), 3.2f, Road);
             Ramp(new Vector3(7.4f, -10, 22), new Vector3(7.4f, 0.05f, -10), 3.2f, Road);
+            // 坂を登りきった所の踊り場（谷の上に出たまま終わっていた。横の台地へ渡れるように。2026-11-24）
+            Box(new Vector3(-7.4f, -0.25f, 11.7f), new Vector3(3.6f, 0.5f, 3.4f), Road);
+            Box(new Vector3(7.4f, -0.25f, -11.7f), new Vector3(3.6f, 0.5f, 3.4f), Road);
             foreach (float s in new[] { -1f, 1f })
                 Box(new Vector3(s * 9.6f, -5f, 0), new Vector3(1.2f, 10, 68), Cliff); // 谷の壁（見た目）
             // 谷の上の浮かぶ岩（移動わざの近道）
@@ -114,6 +117,7 @@ namespace Tsukuyomi
             }
             _map.localScale = _rs;
             Physics.SyncTransforms(); // 広げたあとの当たり判定を、すぐの足もと調べ（見張りの置き場所）に使えるように
+            CheckRamps("城下町");
         }
 
         /// <summary>城（team 1 西・2 東）。城壁と城門、二の丸の広場、石垣と天守閣。</summary>
@@ -152,9 +156,9 @@ namespace Tsukuyomi
             Box(new Vector3(inner, 6.2f, 0), new Vector3(3, 2.4f, 10), CWall);
             Box(new Vector3(inner, 7.6f, 0), new Vector3(4.4f, 0.5f, 12), CRoof);
             foreach (float z in new[] { -4.3f, 4.3f }) Block(PrimitiveType.Cylinder, _map, new Vector3(inner, 2.5f, z), new Vector3(0.6f, 2.5f, 0.6f), Timber);
-            // 壁の上へ上がる坂（内側）
-            Ramp(new Vector3(c.x - s * 6f, 0.05f, 19.5f), new Vector3(c.x - s * 14f, 5f, 19.5f), 3f, CStone);
-            Ramp(new Vector3(c.x - s * 6f, 0.05f, -19.5f), new Vector3(c.x - s * 14f, 5f, -19.5f), 3f, CStone);
+            // 壁の上へ上がる坂（内側）。上の端は町側の壁（inner）まで届かせる（前は 3m 手前の宙で終わっていた。2026-11-24）
+            Ramp(new Vector3(c.x - s * 5f, 0.05f, 19.5f), new Vector3(c.x - s * 16.95f, 5f, 19.5f), 3f, CStone);
+            Ramp(new Vector3(c.x - s * 5f, 0.05f, -19.5f), new Vector3(c.x - s * 16.95f, 5f, -19.5f), 3f, CStone);
             // 石垣と天守閣
             var b = new Vector3(c.x + s * 6f, 0, 0);
             Box(b + Vector3.up * 3f, new Vector3(14, 6, 16), CStone);

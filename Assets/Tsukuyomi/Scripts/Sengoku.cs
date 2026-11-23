@@ -27,12 +27,13 @@ namespace Tsukuyomi
         const float Gravity = 20f, Eye = 1.6f;
 
         /// <summary>match＝3対3 の試合（false なら練習場）。level：0 やさしい・1 ふつう・2 つよい。</summary>
-        public static void Begin(Scene scene, bool match = false, int level = 1, int theme = -1)
+        public static void Begin(Scene scene, bool match = false, int level = 1, int theme = -1, bool moon = false)
         {
             var go = new GameObject("SENGOKU");
             if (scene.IsValid()) SceneManager.MoveGameObjectToScene(go, scene);
             var s = go.AddComponent<Sengoku>();
-            s._match = match; s._level = Mathf.Clamp(level, 0, 2);
+            s._moon = moon && !match; // VS 月の使者（Sengoku.Moon）
+            s._match = match; s._level = Mathf.Clamp(level, 0, s._moon ? 3 : 2);
             s._theme = !match ? 0 : theme < 0 ? Random.Range(0, StageNamesSg.Length) : Mathf.Clamp(theme, 0, StageNamesSg.Length - 1); // 舞台は試合ごとにランダム。練習場はいつも城下町（的と立ち位置が城下町に合わせてある）
             ThemeNow = s._theme;
             s.Init();
@@ -45,7 +46,7 @@ namespace Tsukuyomi
             _audio = gameObject.AddComponent<AudioSource>();
             _audio.playOnAwake = false; _audio.spatialBlend = 0;
             Sounds();
-            if (!_match) { BuildMap(); PlaceDummies(); }
+            if (!_match && !_moon) { BuildMap(); PlaceDummies(); CheckRamps("練習場"); }
             _rig = new GameObject("自分（SENGOKU）");
             _rig.transform.SetParent(transform, false);
             _rig.transform.position = PracticeSpawn; // 練習場の立ち位置（前は城の前の大きな箱の中に立っていた）
@@ -55,6 +56,7 @@ namespace Tsukuyomi
             BuildHud();
             Select(0);
             if (_match) InitMatch();
+            if (_moon) MoonInit();
             // 画面の縦横の比に合わせて、表示を画面のふちに寄せる（ダメージの数字と目標の印は、画面のまん中が基準のまま）
             if (_hud != null)
             {
@@ -71,7 +73,7 @@ namespace Tsukuyomi
         {
             if (I == this) { I = null; Vr.SimSwing = false; }
             VrEnd();
-            foreach (var b in new[] { _hud, _pauseB, _resultB, _selB, _intel }) if (b != null) Destroy(b.gameObject);
+            foreach (var b in new[] { _hud, _pauseB, _resultB, _selB, _intel, _moResB }) if (b != null) Destroy(b.gameObject);
             if (_rt != null) { _rt.Release(); Destroy(_rt); }
             foreach (var u in _units) if (u.tag != null) Destroy(u.tag.gameObject);
             if (_viewRoot != null) Destroy(_viewRoot.gameObject);
@@ -126,17 +128,18 @@ namespace Tsukuyomi
         void Update()
         {
             float dt = Time.deltaTime;
-            bool result = _match && (_phase == MPhase.Result || _phase == MPhase.Select);
-            bool play = !_paused && (!Ts.ShotMode || _testPlay) && !result && (!_match || (!_dead && _phase == MPhase.Fight));
+            bool result = _match && (_phase == MPhase.Result || _phase == MPhase.Select) || _moon && _moPhase == MoPhase.Result;
+            bool play = !_paused && (!Ts.ShotMode || _testPlay) && !result && (!_match || (!_dead && _phase == MPhase.Fight)) && (!_moon || !_moDead);
             bool lockIt = !_paused && !Ts.ShotMode && !result;
             Cursor.lockState = lockIt ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !lockIt;
-            if (ResultKeys()) return;
+            if (ResultKeys() || MoonResultKeys()) return;
             if (QuitHoldTick()) return;
             if (_paused) { if (Act.Back.Down || Pad.Ok) Resume(); AimLineTick(false); HudTick(); return; } // VR：止めている間は照準の線と手の武器を隠す
             if (!Ts.ShotMode && !result && Act.Back.Down) { Pause(); return; }
             if (_match) { MatchTick(dt); UnitsTick(dt); }
             if (_match) IntelTick(Time.unscaledDeltaTime);
+            if (_moon) MoonTick(dt);
             if (_me != null) { _me.frontGuard = _w == 2 && _ride ? 0.7f : 0f; _me.facing = Forward; }
 
             if (play && !VrOn)
@@ -175,7 +178,7 @@ namespace Tsukuyomi
         }
 
         bool _frozen;
-        int _airJumps = 1; // 団扇の2段ジャンプの残り（地面に着くと 1 にもどる）
+        int _airJumps = 1; // 団扇の空中でのもう一度のあおぎ（2段目）の残り（地面に着くと 1 にもどる）
         /// <summary>練習場の立ち位置：城の前の段と大きな箱（x -57〜-47）より東。わら人形の手前。</summary>
         static Vector3 PracticeSpawn => WestCastle + new Vector3(21.5f, 0.3f, 0);
 
@@ -198,25 +201,14 @@ namespace Tsukuyomi
                 if (_grounded)
                 {
                     flat = Vector3.Lerp(flat, wish, 1 - Mathf.Exp(-14f * dt));
-                    if (play && Act.Jump.Down) { _vel.y = 7.5f; _grounded = false; Play(_sJump, 0.4f); }
+                    if (play && Act.Jump.Down) { _vel.y = 7.5f * MoonJump; _grounded = false; Play(_sJump, 0.4f); }
                 }
                 else
                 {
                     // 空中：ふつうの速さより速いとき（ワイヤー・跳ぶわざのあと）は、ゆっくりしか落とさない（勢いを残す。2026-11-18）
                     flat = Vector3.MoveTowards(flat, wish, (flat.magnitude > wish.magnitude + 1f ? 2.5f : 9f) * dt);
-                    // 団扇：空中でもう一度だけ跳べる（2段ジャンプ）。地面に着いたら回復（ユーザーの指示）
-                    if (play && _w == 5 && _airJumps > 0 && Act.Jump.Down)
-                    {
-                        // 2段目は、いまの上向きの速さに「足す」（前は置きかえていたので、上がっている途中で押すとほとんど変わらず、
-                        // 2段ジャンプに見えなかった。2026-11-18）。押している向きへ、向きも変えられる
-                        _airJumps--;
-                        _vel.y = Mathf.Min(Mathf.Max(_vel.y, 0f) + 9.5f, 15f);
-                        if (wish.sqrMagnitude > 0.01f) flat = Vector3.Lerp(flat, wish.normalized * Mathf.Max(flat.magnitude, wish.magnitude), 0.7f);
-                        Play(_sJump, 0.7f); Swing(0.35f); Kick(-2f);
-                        Sparks(_rig.transform.position + Vector3.up * 0.2f, new Color(1f, 0.95f, 0.5f), 18); // 足もとへあおいだ風
-                        Sparks(_rig.transform.position + Vector3.up * 0.9f, new Color(1f, 1f, 0.8f), 10);
-                        if (Ts.ShotMode || VrOn) Debug.Log($"[SENGOKU] 団扇の2段ジャンプ 上へ {_vel.y:0.0}m/秒");
-                    }
+                    // 団扇の2段ジャンプは、E のあおぎを空中でもう一度使う形にした（Sengoku.Weapons。2026-11-24 ユーザーの指示）。
+                    // ふつうのジャンプ（Space）での2段ジャンプはやめた
                 }
                 if (_grounded) _airJumps = 1;
                 _vel.x = flat.x; _vel.z = flat.z;
@@ -227,7 +219,7 @@ namespace Tsukuyomi
             if (_grounded && _vel.y < 0) _vel.y = -2f;
             if ((flags & CollisionFlags.Above) != 0 && _vel.y > 0) _vel.y = 0;
             // 落ちたら天守閣の前へもどす
-            if (_rig.transform.position.y < -19f) Teleport(_match ? SpawnOf(1, 0) : PracticeSpawn);
+            if (_rig.transform.position.y < -19f && !_moon) Teleport(_match ? SpawnOf(1, 0) : PracticeSpawn);
         }
 
         public void Teleport(Vector3 p)
@@ -289,7 +281,7 @@ namespace Tsukuyomi
             }
             // 上
             Board.Display(r, new Rect(60, 34, 600, 70), "SENGOKU", 56, Board.Teal, TextAnchor.MiddleLeft);
-            Board.Label(r, new Rect(64, 100, 600, 30), _match ? "" : "練習場　―　わら人形で武器をためす", 20, Color.white);
+            Board.Label(r, new Rect(64, 100, 600, 30), _match ? "" : _moon ? "VS 月の使者　―　体は超強化されている" : "練習場　―　わら人形で武器をためす", 20, Color.white);
             _kill = Board.Label(r, new Rect(1260, 40, 600, 40), "", 26, Board.Gold, TextAnchor.MiddleRight);
             // 体力
             Board.NameTag(r, new Rect(46, 820, 50, 170), "あなた", Board.Teal, false, 28);
@@ -351,7 +343,7 @@ namespace Tsukuyomi
                 _wList[i].fontSize = i == _w ? 22 : 18;
             }
             _hint.text = VrText(w.hint);
-            _kill.text = _match ? "" : $"倒したわら人形　{_kills}";
+            _kill.text = _match ? "" : _moon ? $"倒した使者　{_moKills}" : $"倒したわら人形　{_kills}";
             MatchHudTick();
             _hpFill.sizeDelta = new Vector2(416 * _hp / 100f, 16);
             float g = Gauge01;
@@ -384,7 +376,7 @@ namespace Tsukuyomi
                 var r = _pauseB.root;
                 Board.Frame(r, new Rect(0, 0, 720, 420));
                 Board.Display(r, new Rect(0, 40, 720, 90), "PAUSE", 76, Board.Teal);
-                Board.Label(r, new Rect(0, 130, 720, 34), _match ? "SENGOKU　3対3" : "SENGOKU 練習場", 24, Color.white, TextAnchor.MiddleCenter);
+                Board.Label(r, new Rect(0, 130, 720, 34), _match ? "SENGOKU　3対3" : _moon ? "VS 月の使者" : "SENGOKU 練習場", 24, Color.white, TextAnchor.MiddleCenter);
                 Board.ButtonNode(r, new Rect(210, 200, 300, 64), $"つづける（{Pad.OkKey}・{Pad.BackKey}）", 26, Resume);
                 Board.ButtonNode(r, new Rect(160, 285, 400, 56), (_match ? "降参して島へもどる" : "島へもどる") + "\n<size=15>" + (Vr.On ? "Y" : "Esc") + " を長押しでも</size>", 22, Surrender);
             }
@@ -395,6 +387,7 @@ namespace Tsukuyomi
         void Surrender()
         {
             if (_match) { if (!Ts.ShotMode) Kassen.RewardSengoku(false, _level); Hud.Toast("SENGOKU：また挑戦してね"); }
+            else if (_moon) { if (!Ts.ShotMode && _moPhase != MoPhase.Result) Kassen.RewardMoon(false, _level); Hud.Toast("VS 月の使者：また挑戦してね"); }
             else Hud.Toast($"SENGOKU 練習場：わら人形を {_kills} 体倒しました");
             Leave();
         }
@@ -404,10 +397,10 @@ namespace Tsukuyomi
         /// <summary>Y（VR）・Esc を 1.5 秒長押ししたら、降参して島へもどる（2026-11-18 ユーザーの指示）。もどったら true。</summary>
         bool QuitHoldTick()
         {
-            if (Ts.ShotMode || (_match && _phase == MPhase.Result)) return false; // 結果の板では Y ＝島へもどる（ResultKeys）
+            if (Ts.ShotMode || (_match && _phase == MPhase.Result) || (_moon && _moPhase == MoPhase.Result)) return false; // 結果の板では Y ＝島へもどる（ResultKeys）
             if (!Act.Back.Held) { _quitHold = 0; return false; }
             _quitHold += Time.unscaledDeltaTime;
-            if (_quitHold > 0.4f && _quitHold < 1.5f) Center(_match ? "降参する…" : "島へもどる…", Board.Vermilion, 0.2f, $"{(Vr.On ? "Y" : "Esc")} をそのまま押しつづける（{1.5f - _quitHold:0.0} 秒）");
+            if (_quitHold > 0.4f && _quitHold < 1.5f) Center(_match || _moon ? "降参する…" : "島へもどる…", Board.Vermilion, 0.2f, $"{(Vr.On ? "Y" : "Esc")} をそのまま押しつづける（{1.5f - _quitHold:0.0} 秒）");
             if (_quitHold < 1.5f) return false;
             _quitHold = -999f;
             if (_paused) Resume();
