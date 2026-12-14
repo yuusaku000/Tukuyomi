@@ -7,7 +7,7 @@ namespace Tsukuyomi
     /// 使う移動わざは、設定（メニュー → 操作）の「島の移動わざ」で切りかえる。ボタンは Q（ゲームパッド RB・VR は右グリップ）。
     ///  0 二刀流：ワイヤー（Q を押している間、ねらった所へ引き寄せられる。離すと勢いのまま飛ぶ）
     ///  1 ハンマー：ジェット（Q 長押しで上へ噴く。燃料は約3秒、地面で約5.7秒でもどる）
-    ///  2 傘：開くと上へ撃ちあがり、ゆっくり降りる。地面や水の上をすべって進む（もう一度 Q・Space でとじる）
+    ///  2 傘：Q 長押しで、長いほど高く跳んで傘に乗る（着地するまで次は跳べない）。ゆっくり降り、地面や水の上をすべって進む（もう一度 Q・Space でとじる）
     ///  3 弓：矢になって、ねらった向きへまっすぐ飛ぶ
     ///  4 金棒：ねらった向きへ、大きく跳ぶ
     ///  5 団扇：あおいで、進みたい向きへ跳ぶ。空中でもう一度使える
@@ -129,7 +129,7 @@ namespace Tsukuyomi
             {
                 case 0: ownsY = WireTick(down, held, wish, dt); break;
                 case 1: ownsY = JetTick(held, grounded, wish, dt); break;
-                case 2: ownsY = UmbrellaTick(down, grounded, wish, dt); break;
+                case 2: ownsY = UmbrellaTick(down, held, grounded, wish, dt); break;
                 case 3:
                     if (down && _moveCd <= 0)
                     {
@@ -171,7 +171,10 @@ namespace Tsukuyomi
             {
                 case 0: MoveGauge = _wireOn ? 1 : 0.3f; MoveGaugeText = _wireOn ? "ワイヤー（離すと飛ぶ）" : $"{KeyName} 押しつづけ：ワイヤー"; ShowMoveGauge &= _wireOn; break;
                 case 1: MoveGauge = Fuel; MoveGaugeText = Jetting ? "ジェット噴射中" : "ジェットの燃料（地面でもどる）"; ShowMoveGauge &= Jetting || Fuel < 0.999f; break;
-                case 2: MoveGauge = 1; MoveGaugeText = _umbOpen ? $"傘で浮かんでいる（{KeyName}・ジャンプでとじる）" : ""; ShowMoveGauge &= _umbOpen; break;
+                case 2:
+                    MoveGauge = _umbHold > 0 ? _umbHold / 1.2f : 1;
+                    MoveGaugeText = _umbHold > 0 ? $"高く跳ぶ {_umbHold / 1.2f * 100:0}%（離して跳ぶ）" : _umbOpen ? $"傘で浮かんでいる（{KeyName}・ジャンプでとじる）" : _umbCan ? "" : "着地するまで跳べない";
+                    ShowMoveGauge &= _umbOpen || _umbHold > 0 || !_umbCan; break;
                 case 5: MoveGauge = _fanLeft / 2f; MoveGaugeText = $"あおぎ跳び　のこり {_fanLeft:0}"; ShowMoveGauge &= !grounded; break;
                 default: MoveGauge = _moveCd > 0 ? 1 - Mathf.Clamp01(_moveCd / 1.8f) : 1; MoveGaugeText = kind >= 0 ? IslandMove.Names[kind] + (_moveCd > 0 ? "：準備中" : "") : ""; ShowMoveGauge &= _moveCd > 0; break;
             }
@@ -285,13 +288,25 @@ namespace Tsukuyomi
         }
 
         // ── 傘 ──
-        bool UmbrellaTick(bool down, bool grounded, Vector3 wish, float dt)
+        // 傘（2026-11-24 ユーザーの指示）：Q を長押しするほど高く跳んで、そのまま傘に乗る（最大 1.2 秒）。
+        // 着地するまでは、もう一度跳べない（連打で無限に上がらないように）。乗っている間に Q でとじる
+        float _umbHold; bool _umbCan = true;
+
+        bool UmbrellaTick(bool down, bool held, bool grounded, Vector3 wish, float dt)
         {
-            if (down)
+            if (grounded && !_umbOpen) _umbCan = true;
+            if (_umbOpen) { if (down) { _umbOpen = false; Sfx.Whoosh(); } _umbHold = 0; }
+            else
             {
-                _umbOpen = !_umbOpen;
-                if (_umbOpen) { _vy = Mathf.Max(_vy, 14f); _umbUpT = 0.6f; _airT = 1f; Trail(0.5f, new Color(1f, 0.7f, 0.85f)); }
-                Sfx.Whoosh();
+                if (down) _umbHold = 0.001f;
+                if (_umbHold > 0 && held) _umbHold = Mathf.Min(1.2f, _umbHold + dt);
+                if (_umbHold > 0 && !held)
+                {
+                    float k = _umbHold / 1.2f; _umbHold = 0;
+                    _umbOpen = true; _airT = 1f;
+                    if (_umbCan) { _umbCan = false; _vy = Mathf.Lerp(7f, 21f, k); _umbUpT = _vy / -gravity; Trail(0.5f + 0.4f * k, new Color(1f, 0.7f, 0.85f)); }
+                    Sfx.Whoosh();
+                }
             }
             if (_umbOpen && Act.Jump.Down && !Hud.Blocked) { _umbOpen = false; _vy = Mathf.Max(_vy, 6f); }
             if (_umbVis == null) BuildUmbrella();
@@ -309,7 +324,7 @@ namespace Tsukuyomi
             if (Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out var g, 60f, ~0, QueryTriggerInteraction.Ignore) && g.collider != _cc) floor = Mathf.Max(floor, g.point.y);
             float target = floor + 1.0f;
             if (p.y > target + 0.5f) _vy = Mathf.Max(_vy + gravity * 0.25f * dt, -2.2f);
-            else _vy = Mathf.Lerp(_vy, (target - p.y) * 5f, 1 - Mathf.Exp(-8f * dt));
+            else { _vy = Mathf.Lerp(_vy, (target - p.y) * 5f, 1 - Mathf.Exp(-8f * dt)); _umbCan = true; } // 地面（水面）の近くまで降りた＝着地あつかい
             return true;
         }
 

@@ -22,7 +22,7 @@ namespace Tsukuyomi
         {
             new() { name = "二刀流", en = "TWIN BLADES", hint = "左クリック 連撃（3回目が強い）\n右クリック 先端から光弾\nF 殴る　E ワイヤー（引っかけるとぐっと引き寄せる・Space 長押しでさらに引き寄せ・離すと振り子・もう一度 E で離す。勢いは残るので空中で次へ）" },
             new() { name = "ハンマー", en = "HAMMER", hint = "左クリック 叩きつけ（重い一撃・吹き飛ばす）\n右クリック ミサイル（爆発）\nE 長押し ジェットで飛ぶ（燃料は地面で回復）" },
-            new() { name = "傘", en = "UMBRELLA", hint = "左クリック 突き\n右クリック ブーメランのように投げる（長押しでためると遠く・強く。もどってくる）\nE 乗物（吹き抜けの駕籠）に乗って、上へ撃ちあがってから浮かぶ（すべって速い・水の上も渡れる・前の攻撃を防ぐ・Space でおりる）" },
+            new() { name = "傘", en = "UMBRELLA", hint = "左クリック 突き\n右クリック ブーメランのように投げる（長押しでためると遠く・強く。もどってくる）\nE 長押し：長いほど高く跳んで、乗物（吹き抜けの駕籠）に乗って浮かぶ（着地するまで次は跳べない・すべって速い・水の上も渡れる・前の攻撃を防ぐ・Space でおりる）" },
             new() { name = "弓", en = "BOW", hint = "左クリック 長押しでためて、離して射る\n右クリック 長押しで狙う（ズーム）\nE 自分が矢になって飛ぶ（当たると痛い）" },
             new() { name = "金棒", en = "KANABO", hint = "左クリック 振りおろす（重い一撃・吹き飛ばす）\n右クリック 金の弾を撃つ\nE 大きく振って、ねらった方へ大きく跳ぶ（当たると痛い）" },
             new() { name = "団扇", en = "THUNDER FAN", hint = "左クリック あおぎ打ち（少し遠くまで届く・押し返す）\n右クリック 地雷を置く（3つまで。2m まで近づかないと見えない）\nE あおいで、反対方向へ飛ぶ（空中でもう一度 E で、2段目のあおぎ）" },
@@ -35,6 +35,9 @@ namespace Tsukuyomi
         float _zipT; // ワイヤーが刺さった直後の、引き寄せの残り時間
         float _fanGap;   // 団扇：あおいだ直後は、もう一度あおげない短い間（2026-11-24）
         float _rideUpT;  // 傘：開いた直後の、上へ撃ちあがっている残り時間（この間は浮かせない。2026-11-24）
+        float _umbHold;  // 傘：E を押している長さ（長いほど高く跳ぶ）
+        bool _umbJump = true; // 傘で跳べるか（跳んだら、着地するまで false）
+        const float UmbMax = 1.2f;
         Vector3 _anchor, _pullTo; float _ropeLen, _dashT, _pullT, _windT;
         Vector3 _dashDir;
         readonly HashSet<SengokuTarget> _dashHit = new HashSet<SengokuTarget>();
@@ -48,7 +51,7 @@ namespace Tsukuyomi
         {
             0 => _wire ? 1 : WireTarget(out _) ? 1 : 0.15f,
             1 => _fuel,
-            2 => _charge > 0 ? _charge : 1,
+            2 => _charge > 0 ? _charge : _umbHold > 0 ? _umbHold / UmbMax : _umbJump || _ride ? 1 : 0.2f,
             3 => _charge > 0 ? _charge : 1 - Mathf.Clamp01(_abilityCd / 3f),
             4 => 1 - Mathf.Clamp01(_abilityCd / 3.5f),
             _ => !_grounded && _airJumps > 0 ? 1 : 1 - Mathf.Clamp01(_abilityCd / 2.2f),
@@ -58,7 +61,7 @@ namespace Tsukuyomi
         {
             0 => _wire ? (Vr.On ? $"ワイヤー中（{Vr.KeyJump} 長押しで引き寄せ・{Vr.KeyUse} で離す）" : "ワイヤー中（Space 長押しで引き寄せ・E で離す）") : WireTarget(out _) ? "E ワイヤー（届く）" : "ワイヤーが届かない",
             1 => $"燃料 {_fuel * 100:0}%",
-            2 => _charge > 0 ? $"傘をためる {_charge * 100:0}%（離して投げる）" : _ride ? "傘で浮かんでいる（Space でおりる）" : "E で傘を開く",
+            2 => _charge > 0 ? $"傘をためる {_charge * 100:0}%（離して投げる）" : _umbHold > 0 ? $"高く跳ぶ {_umbHold / UmbMax * 100:0}%（離して跳ぶ）" : _ride ? "傘で浮かんでいる（E でとじる・Space でおりる）" : _umbJump ? "E 長押し：長いほど高く跳んで傘に乗る" : "着地するまで跳べない（E で傘を開く）",
             3 => _charge > 0 ? $"ため {_charge * 100:0}%" : _abilityCd > 0 ? "矢になる：準備中" : "E 矢になって飛ぶ",
             4 => _abilityCd > 0 ? "大振り：準備中" : "E 大きく振って跳ぶ",
             _ => (_abilityCd > 0 ? (!_grounded && _airJumps > 0 ? "空中でもう一度 E" : "あおぐ：準備中") : "E あおいで飛ぶ") + $"　地雷 {MinesOf(1)}/{MaxMines}",
@@ -122,12 +125,24 @@ namespace Tsukuyomi
                         _boomer.boomerang = true; _boomer.outT = 0.6f + 0.7f * c;
                         Swing(0.3f + 0.2f * c); Kick(0.5f + 1.5f * c);
                     }
-                    if (E)
+                    // 傘の移動わざ（2026-11-24 ユーザーの指示）：E を長押しするほど高く跳んで、そのまま傘に乗る（最大 1.2 秒・約 12m）。
+                    // 着地するまでは、もう一度跳べない（連打で無限に上がらないように）。乗っている間に E でとじる
+                    if (_ride) { if (E) { _ride = false; Play(_sWhoosh, 0.5f); } _umbHold = 0; }
+                    else if (_stunT <= 0)
                     {
-                        _ride = !_ride;
-                        // 開くと、まあまあ上へ撃ちあがる（約5m。2026-11-24 ユーザーの指示）。上がりきるまでは浮かせない
-                        if (_ride) { _vel.y = Mathf.Max(_vel.y, 14f); _rideUpT = 0.6f; _grounded = false; Kick(-3f); }
-                        Play(_sWhoosh, _ride ? 0.8f : 0.5f);
+                        if (Act.Special.Down) _umbHold = 0.001f;
+                        if (_umbHold > 0 && Act.Special.Held) _umbHold = Mathf.Min(UmbMax, _umbHold + dt);
+                        if (_umbHold > 0 && !Act.Special.Held)
+                        {
+                            float k = _umbHold / UmbMax; _umbHold = 0;
+                            _ride = true;
+                            if (_umbJump)
+                            {
+                                _umbJump = false;
+                                _vel.y = Mathf.Lerp(7f, 22f, k); _rideUpT = _vel.y / Gravity; _grounded = false; Kick(-2f - 3f * k);
+                            }
+                            Play(_sWhoosh, 0.6f + 0.3f * k);
+                        }
                     }
                     break;
                 case 3: // 弓
@@ -257,7 +272,10 @@ namespace Tsukuyomi
                 _vel.x = flat.x; _vel.z = flat.z;
                 if (_rideUpT > 0) { _rideUpT -= dt; _vel.y -= Gravity * dt; } // 撃ちあがっている間は、ふつうに重力だけ
                 else if (Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out var g, 4.5f, ~0, QueryTriggerInteraction.Ignore) && g.collider != _cc)
+                {
                     _vel.y = Mathf.Lerp(_vel.y, (g.point.y + 1.3f - p.y) * 5f, 1 - Mathf.Exp(-8f * dt));
+                    if (p.y - g.point.y < 1.8f) _umbJump = true; // 地面の近くまで降りた＝着地あつかい（また跳べる）
+                }
                 else _vel.y = Mathf.Max(_vel.y - 6f * dt, -1.6f); // 高いところからは、ゆっくりおりる
                 if (play && Act.Jump.Down) { _ride = false; _vel.y = 7f; Play(_sJump, 0.4f); }
                 return true;

@@ -121,7 +121,7 @@ namespace Tsukuyomi
             "stage|21:00||live:s1:chorus:1", "stage|21:00||live:s2:drop:1:c3", "stage|21:00||live:s3:chorus:2:auto",
             "bamboo|12:00||kassen", "bamboo|12:00||setsuna:0:1:fight", "bamboo|12:00||setsuna:2:2:ko:3",
             "bamboo|12:00||sengoku:0:view", "bamboo|12:00||sengokum:fight", "bamboo|12:00||sengokum:overview",
-            "bamboo|12:00||sengokum:stairs:1:0", "bamboo|12:00||sengokum:stairs2:1:0", "bamboo|12:00||kassen:3", "bamboo|12:00||moon:1:fight|1.5", "bamboo|12:00||moon:3:boss|1.5", "bamboo|12:00||moon:2:result",
+            "bamboo|12:00||sengokum:stairs:1:0", "bamboo|12:00||sengokum:stairs2:1:0", "bamboo|12:00||kassen:3", "bamboo|12:00||moon:1:fight|2", "bamboo|12:00||moon:1:islands|2", "bamboo|12:00||moon:2:maze|2", "bamboo|12:00||moon:2:water|2", "bamboo|12:00||moon:3:boss|2", "bamboo|12:00||moon:3:dark|2", "bamboo|12:00||moon:2:result",
             "plaza|21:00||move:2|1.2", "plaza|21:00||move:4|0.7", "plaza|21:00||move:0|0.8",
             "stage|21:00||live:s1:chorus:1:audioreset", "stage|21:00||livestop",
             "shopping|20:00||intro:dress", // はじめての着がえ（板が残るので最後に）
@@ -326,7 +326,7 @@ namespace Tsukuyomi
             if (_data != null) { IslandMove.Unlock(_data, kind); _data.moveSel = kind; }
             yield return new WaitForSeconds(0.4f);
             float y0 = player.Position.y; var p0 = player.Position;
-            PlayerController.TestMoveT = kind == 2 ? 0.05f : 1.2f; PlayerController.TestMoveFirst = true;
+            PlayerController.TestMoveT = kind == 2 ? 1.0f : 1.2f; PlayerController.TestMoveFirst = true;
             yield return new WaitForSeconds(0.6f);
             Debug.Log($"[Tour] move {kind} 上がった高さ {player.Position.y - y0:0.0}m 進んだ {Vector3.Distance(new Vector3(p0.x, 0, p0.z), new Vector3(player.Position.x, 0, player.Position.z)):0.0}m");
         }

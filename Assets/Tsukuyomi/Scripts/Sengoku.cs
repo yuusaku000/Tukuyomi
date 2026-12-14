@@ -72,6 +72,7 @@ namespace Tsukuyomi
         void OnDestroy()
         {
             if (I == this) { I = null; Vr.SimSwing = false; }
+            MoonRestore();
             VrEnd();
             foreach (var b in new[] { _hud, _pauseB, _resultB, _selB, _intel, _moResB }) if (b != null) Destroy(b.gameObject);
             if (_rt != null) { _rt.Release(); Destroy(_rt); }
@@ -151,14 +152,14 @@ namespace Tsukuyomi
             if (play)
             {
                 if (!_match && VrOn && Act.Info.Down) { _vrInfo = !_vrInfo; VrHudLean(_vrInfo); } // VR の練習場：X で表示を出し入れ
-                if (!_match && VrOn)
+                if (!_match && VrOn && MoonCanSwap)
                 {
                     // VR の練習場：右スティックを上下に倒して武器を持ちかえる
                     float sy = Vr.RightStick.y;
                     if (Mathf.Abs(sy) > 0.8f && Mathf.Abs(Vr.RightStick.x) < 0.4f && !_stickHeld) { Select((_w + (sy > 0 ? Weapons.Length - 1 : 1)) % Weapons.Length); _stickHeld = true; }
                     if (Mathf.Abs(sy) < 0.3f) _stickHeld = false;
                 }
-                if (!_match)
+                if (!_match && MoonCanSwap) // 月の使者は、ウェーブのあいだだけ
                 {
                     // 練習場では、いつでも持ちかえられる（試合はラウンドの始めにえらぶ）
                     for (int i = 0; i < Weapons.Length; i++) if (Act.Number(i)) Select(i);
@@ -210,7 +211,7 @@ namespace Tsukuyomi
                     // 団扇の2段ジャンプは、E のあおぎを空中でもう一度使う形にした（Sengoku.Weapons。2026-11-24 ユーザーの指示）。
                     // ふつうのジャンプ（Space）での2段ジャンプはやめた
                 }
-                if (_grounded) _airJumps = 1;
+                if (_grounded) { _airJumps = 1; _umbJump = true; } // 着地したら、団扇のもう一度のあおぎと傘のジャンプが回復
                 _vel.x = flat.x; _vel.z = flat.z;
                 _vel.y -= Gravity * dt;
             }
