@@ -1400,12 +1400,15 @@ namespace Tsukuyomi
             }
         }
 
+        /// <summary>大将のいる所（トレーラーのカメラ用）。いなければ舞台のまん中。</summary>
+        public static Vector3 MoonBossPos => I != null && I._boss != null && I._boss.tr != null ? I._boss.tr.position : new Vector3(0, 4, 12);
+
         /// <summary>確認用（--tour の moon:強さ:場面）。fight・islands・maze・water・boss・dark・result。</summary>
         public static void TestMoon(string pose)
         {
             var s = I;
             if (s == null || !s._moon) return;
-            int stage = pose switch { "islands" => 2, "maze" => 3, "water" => 4, "boss" => 5, "dark" => 5, _ => 1 };
+            int stage = pose switch { "islands" => 2, "maze" => 3, "water" => 4, "boss" => 5, "bossplay" => 5, "dark" => 5, _ => 1 };
             if (pose != "result")
             {
                 s._moStage = stage; s.BuildStage(stage); s.Teleport(s._moSpawn); s._yaw = 0;
@@ -1435,6 +1438,9 @@ namespace Tsukuyomi
                     s._boss.t.hp = s._boss.t.maxHp * 0.3f; s._boss.collapsed = true; s.CollapseOuter();
                     s.BossStageTick(s._boss);
                     s.NewWarn("boss", WShape.Donut, new Vector3(0, 0, 14f), Vector3.forward, 30f, 99f, 0, 0, 6f, null).t = 50f;
+                    break;
+                case "bossplay": // トレーラー用：大将を近くに出して、そのまま戦わせる
+                    s._boss.tr.position = new Vector3(0, 5.2f, 12f); s._boss.atkT = 0.3f;
                     break;
                 case "result":
                     s.MoonEnd(true);

@@ -118,6 +118,20 @@ namespace Tsukuyomi
             }
         }
 
+        /// <summary>トレーラー撮影（Trailer）：カメラを決めた所に置き、表示と手もとの武器を隠す。</summary>
+        public static void TrailerView(Vector3 pos, Vector3 look)
+        {
+            var s = I;
+            if (s == null) return;
+            // 武器を選ぶ板が出ていたら、いまの武器で決めて試合を始める（撮影のあいだ、板で止まらないように）
+            if (s._match && s._phase == MPhase.Select) { s._pick = s._w; s.ConfirmPick(); }
+            if (s._selB != null) s._selB.Alpha = 0;
+            s._camOverride = true; s._camPos = pos; s._camLook = look;
+            if (s._hud != null) s._hud.Alpha = 0;
+            if (s._viewRoot) s._viewRoot.gameObject.SetActive(false);
+            if (s._aimLine != null) s._aimLine.enabled = false;
+        }
+
         void Leave()
         {
             Kassen.EndMatch();

@@ -61,7 +61,7 @@ namespace Tsukuyomi
         static TimeSpan? _offset;
 
         /// <summary>画面を保存して終わる確認用の起動（マウスやキーを受けつけない）。</summary>
-        public static bool ShotMode => Arg("--shot") != null || Arg("--tour") != null || Flag("--check");
+        public static bool ShotMode => Arg("--shot") != null || Arg("--tour") != null || Flag("--check") || Flag("--trailer");
         /// <summary>確認用の起動で音を出さない（--tour-sound を付けると、確認用でも音を出す）。</summary>
         public static bool Silent => ShotMode && !Flag("--tour-sound");
 
